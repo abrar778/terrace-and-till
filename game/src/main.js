@@ -4,9 +4,9 @@
 //
 // ?seed=N fixes the run's random stream. ?shot=start|farm|late (with &seed=N) stages that scene
 // instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
-import { SAVE_KEY, STEP, TOOL_ORDER } from './config.js';
+import { CROPS, SAVE_KEY, STEP, TOOL_ORDER } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_GOAL } from './world.js';
+import { ACT_HARVEST, ACT_WATER, createWorld, EVENT_DAY, EVENT_HARVEST, EVENT_LAND, EVENT_SEASON } from './world.js';
 import { createInput } from './input.js';
 import { createRenderer, SCREEN_HELP, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
@@ -44,14 +44,16 @@ function writeSave() {
 
 function runShot(name) {
   const scene = stageShot(name, world);
+  // Headless capture can keep the tab hidden, which starves requestAnimationFrame, so the two
+  // required paints run on a timer instead; two passes let the pulse and cache paths settle.
   let painted = 0;
   function paint() {
     renderer.draw(world.state, world.plots, world.player, scene.screen, 0, 0);
     painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
+    if (painted < 2) window.setTimeout(paint, 40);
     else window.__shotReady = true;
   }
-  requestAnimationFrame(paint);
+  paint();
 }
 
 function runGame() {
@@ -64,6 +66,18 @@ function runGame() {
   // Screen readers (and anyone watching the page's text) hear the screen changes and milestones.
   function announce(message) {
     status.textContent = message;
+  }
+
+  // Visual effects driven by world events. The renderer consumes `fx` (floaters, sparkles)
+  // purely for drawing; the world never sees them.
+  const fx = { floaters: [], sparkles: [], tool: 0 };
+
+  function popText(text, color) {
+    fx.floaters.push({ text, color, x: world.player.x, y: world.player.y - 44, t0: performance.now() });
+  }
+
+  function sparkle() {
+    fx.sparkles.push({ x: world.player.x + (Math.random() * 40 - 20), y: world.player.y + 4, t0: performance.now(), seed: Math.random() * 6.28 });
   }
 
   function startGame() {
@@ -106,7 +120,12 @@ function runGame() {
     if (screen === SCREEN_PLAY) {
       while (accumulator >= STEP && screen === SCREEN_PLAY) {
         const events = world.step(STEP, 0, 0, actions);
-        if (events & EVENT_GOAL) announce(`Goal reached: ${world.state.money} b earned.`);
+        fx.tool = tool;
+        if (events & EVENT_DAY) announce(`Day ${world.state.day} begins.`);
+        if (events & EVENT_SEASON) announce(`A new season: ${world.state.season}.`);
+        if (events & EVENT_HARVEST) popText(`+${CROPS[world.lastHarvestCrop].sell} b`, '#f2c14e');
+        if (events & EVENT_LAND) announce('New land row unlocked.');
+        if ((actions.acted >> ACT_WATER) & 1) sparkle();
         actions.acted = 0;  // act once per frame, not once per catch-up step
         accumulator -= STEP;
       }
@@ -115,7 +134,7 @@ function runGame() {
     } else {
       accumulator = 0;
     }
-    renderer.draw(world.state, world.plots, world.player, screen, tool, 0);
+    renderer.draw(world.state, world.plots, world.player, screen, tool, 0, fx);
   }
 
   // Leaving the tab pauses a running farm.

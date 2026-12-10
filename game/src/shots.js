@@ -9,7 +9,7 @@ import { SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
 const START_SECONDS = 2;
 const FARM_SECONDS = 90;     // a bit over two in-game days
-const LATE_SECONDS = 300;    // deep into a season with money flowing
+const LATE_SECONDS = 280;    // deep into a season, mid-morning light for the capture
 
 /** The autopilot's per-step decision, driven by the plot the player stands on. */
 function autopilot(world) {
@@ -73,6 +73,8 @@ export function stageShot(name, world, input) {
     return { screen: SCREEN_TITLE };
   }
   const limit = name === 'late' ? LATE_SECONDS : FARM_SECONDS;
+  // Land the scene mid-morning (a bright, readable hour) instead of the 0:00 day start.
+  for (let i = 0; i < 10 / STEP; i += 1) world.step(STEP, 0, 0, null);
   for (let i = 0; i < limit / STEP; i += 1) {
     const plot = nextWorkPlot(world);
     let move = { x: 0, y: 0 };

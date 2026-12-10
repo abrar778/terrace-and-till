@@ -32,6 +32,7 @@ export const ACT_BUY_LAND = 4;
 export const ACT_SEED_SELECT = 5;  // payload: crop key
 
 export function createWorld(random, saved) {
+  let lastHarvestCrop = null;
   const player = { x: FIELD.width / 2, y: FIELD.height / 2 + 80, dirX: 0, dirY: 1, bob: 0 };
 
   // The plot grid. Each plot: tilled, moisture, crop (key or null), growth (days accrued),
@@ -224,6 +225,7 @@ export function createWorld(random, saved) {
           plot.stage = STAGE_SEED;
         }
         events |= EVENT_HARVEST;
+        lastHarvestCrop = key;
         if (state.money >= GOAL_MONEY && !state.goalReached) {
           state.goalReached = true;
           events |= EVENT_GOAL;
@@ -253,5 +255,5 @@ export function createWorld(random, saved) {
     return events;
   }
 
-  return { state, plots, player, step, playerPlot, save, setSaveMessage };
+  return { state, plots, player, step, playerPlot, save, setSaveMessage, get lastHarvestCrop() { return lastHarvestCrop; } };
 }
