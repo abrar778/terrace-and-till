@@ -1,24 +1,23 @@
-// Drawing only: the farm state and the current screen in, pixels out. The 1280x720 playfield
-// is scaled to fit the window and centred. The farm is drawn to feel alive: a sky that swings
-// through morning, noon, dusk and night with stars and fireflies, drifting clouds, swaying
-// crops and trees, a farmer who walks with swinging arms and a bobbing hat, butterflies,
-// birds, soil that visibly darkens when watered, ripe crops that bounce, a watering sparkle,
-// harvest pop-text, falling leaves in Autumn and snow in Winter.
-//
-// The render takes an `fx` object (spawned by main.js from world events): floaters, sparkles,
-// water splashes. Nothing here reads or writes the world.
+// Drawing only: the farm state and the current screen in, pixels out. The 1280x720
+// playfield is scaled to fit and centred. Harvest Valley is drawn isometrically: a 12x9
+// grid of diamond tiles painted back-to-front, a river running through column 5 with
+// animated ripples and a wooden bridge at row 4, a red barn with a hayloft west of the
+// east field, trees with swaying canopies, paddies that hold crops drawn as little 3D
+// sprites (stem, leaves, fruit with a shaded iso side), the farmer with a swinging tool,
+// pecking chickens and ambling cows, butterflies, birds, fireflies at night, autumn
+// leaves and winter snow, and a day/night sky that swings dawn→noon→dusk→night.
 
-import { CROPS, FIELD, FONT, GOAL_MONEY, GRID, LAND_PRICES, PALETTE, SEASONS, TOOL_NAMES, TOOL_ORDER } from './config.js';
-import { STAGE_RIPE, STAGE_SPROUT } from './world.js';
+import { CROPS, FIELD, FONT, GOAL_MONEY, GRID, LAND_PRICES, PALETTE, SEASONS, TOOL_ORDER } from './config.js';
+import { STAGE_RIPE, STAGE_SPROUT, tileCenter } from './world.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
 export const SCREEN_PAUSED = 'paused';
 export const SCREEN_HELP = 'help';
 
-const PANEL = { width: 660, top: 130, line: 38, bottom: 74 };
+const PANEL = { width: 680, top: 150, line: 40, bottom: 80 };
 
-/** Deterministic hash for per-plot/per-tree variation, so decorations stay put between frames. */
+/** Deterministic hash for per-tile variation. */
 function hash2(a, b) {
   let h = (a * 374761393 + b * 668265263) | 0;
   h = (h ^ (h >>> 13)) | 0;
@@ -44,49 +43,48 @@ export function createRenderer(canvas) {
   const view = { scale: 1, x: 0, y: 0 };
   const moneyLabel = cachedLabel('');
   const goalLabel = cachedLabel('');
-  const toolLabel = cachedLabel('');
-  const clockLabel = cachedLabel('');
 
-  // Static scenery, laid out once: trees around the field, a farmhouse, a pond, rocks,
-  // a fence line along the top. Positions derive from a fixed seed so every run matches.
-  const trees = [];
-  for (let i = 0; i < 7; i += 1) {
-    const along = 0.08 + i * 0.135 + hash2(i, 7) * 0.05;
-    trees.push({ x: 40 + along * (FIELD.width - 80), y: FIELD.groundY + 58 + hash2(i, 3) * 26, size: 0.8 + hash2(i, 11) * 0.5, sway: hash2(i, 13) * 6.28 });
-  }
-  const clouds = [
-    { x: 120, y: 52, scale: 1.0, speed: 9 },
-    { x: 520, y: 34, scale: 0.7, speed: 13 },
-    { x: 880, y: 66, scale: 1.2, speed: 7 },
-    { x: 1150, y: 44, scale: 0.8, speed: 11 },
+  // Static scenery placement (screen-space, chosen to sit right in the iso world).
+  const trees = [
+    { x: 180, y: 200, size: 1.0, sway: 1.1 },
+    { x: 250, y: 150, size: 0.85, sway: 2.3 },
+    { x: 150, y: 380, size: 1.15, sway: 0.4 },
+    { x: 220, y: 520, size: 0.9, sway: 3.6 },
+    { x: 1120, y: 210, size: 1.0, sway: 1.9 },
+    { x: 1180, y: 330, size: 0.8, sway: 4.4 },
+    { x: 1080, y: 600, size: 1.1, sway: 5.2 },
+    { x: 240, y: 640, size: 1.0, sway: 2.8 },
+    { x: 1160, y: 660, size: 0.95, sway: 0.9 },
   ];
-  const rocks = [
-    { x: 92, y: 620, r: 9 },
-    { x: 1188, y: 560, r: 7 },
-    { x: 1104, y: 668, r: 11 },
-    { x: 60, y: 480, r: 6 },
+  const clouds = [
+    { x: 120, y: 40, scale: 1.0, speed: 9 },
+    { x: 520, y: 26, scale: 0.7, speed: 13 },
+    { x: 900, y: 48, scale: 1.2, speed: 7 },
   ];
   const butterflies = [
-    { x: 200, y: 420, phase: 0, amp: 40, speed: 0.5, tint: '#f6b8d0' },
-    { x: 800, y: 520, phase: 2.1, amp: 55, speed: 0.42, tint: '#bcd9f7' },
-    { x: 1050, y: 380, phase: 4.0, amp: 34, speed: 0.6, tint: '#f9e2a0' },
+    { x: 300, y: 300, phase: 0, amp: 44, speed: 0.5, tint: '#f6b8d0' },
+    { x: 800, y: 420, phase: 2.1, amp: 52, speed: 0.42, tint: '#bcd9f7' },
+    { x: 1050, y: 300, phase: 4.0, amp: 36, speed: 0.6, tint: '#f9e2a0' },
   ];
   const birds = [
-    { x: 0.2, y: 40, speed: 26, flap: 0.0 },
-    { x: 0.55, y: 68, speed: 21, flap: 1.3 },
+    { x: 0.2, y: 46, speed: 26, flap: 0.0 },
+    { x: 0.6, y: 74, speed: 21, flap: 1.3 },
   ];
   const fireflies = [];
-  for (let i = 0; i < 18; i += 1) {
-    fireflies.push({ x: hash2(i, 21) * FIELD.width, y: 200 + hash2(i, 23) * 480, phase: hash2(i, 27) * 6.28, drift: 10 + hash2(i, 29) * 22 });
+  for (let i = 0; i < 16; i += 1) {
+    fireflies.push({ x: hash2(i, 21) * FIELD.width, y: 180 + hash2(i, 23) * 460, phase: hash2(i, 27) * 6.28, drift: 10 + hash2(i, 29) * 22 });
   }
   const stars = [];
-  for (let i = 0; i < 60; i += 1) {
-    stars.push({ x: hash2(i, 31) * FIELD.width, y: hash2(i, 33) * (FIELD.groundY + 20), size: hash2(i, 37) * 1.6 + 0.5, tw: hash2(i, 39) * 6.28 });
+  for (let i = 0; i < 55; i += 1) {
+    stars.push({ x: hash2(i, 31) * FIELD.width, y: hash2(i, 33) * 150, size: hash2(i, 37) * 1.6 + 0.5, tw: hash2(i, 39) * 6.28 });
   }
-  // Autumn leaves and Winter snow, each a falling particle recycled at the top.
   const leaves = [];
-  for (let i = 0; i < 26; i += 1) {
+  for (let i = 0; i < 24; i += 1) {
     leaves.push({ x: hash2(i, 41) * FIELD.width, y: hash2(i, 43) * FIELD.height, vy: 26 + hash2(i, 45) * 30, sway: hash2(i, 47) * 6.28, spin: hash2(i, 51) * 6.28, size: 5 + hash2(i, 53) * 6 });
+  }
+  const flowers = [];
+  for (let i = 0; i < 26; i += 1) {
+    flowers.push({ x: 140 + hash2(i, 61) * 240, y: 240 + hash2(i, 63) * 400, tint: ['#f6b8d0', '#f9e2a0', '#e8e8ff'][i % 3], s: 2 + hash2(i, 65) * 2 });
   }
 
   function resize() {
@@ -121,27 +119,17 @@ export function createRenderer(canvas) {
     context.fill();
   }
 
-  /**
-   * Day phase p in [0,1): 0 dawn, 0.25 noon, 0.55 dusk begins, 0.7 night, back to dawn.
-   * Returns a tint record: sky top/bottom colours, sun/moon placement, darkness overlay alpha.
-   */
   function dayPhase(state) {
-    const p = Math.max(0.1, state.dayClock / 45); // shots at 0:00 still get bright morning light
+    const p = Math.max(0.1, state.dayClock / 45);
     if (p < 0.22) {
-      // dawn -> morning
       const t = p / 0.22;
       return { top: mix('#e8875f', '#8fc7e8', t), bottom: mix('#f4b183', '#cfe9f7', t), night: 1 - t, sun: false, starAlpha: 1 - t, clock: 'dawn' };
     }
-    if (p < 0.5) {
-      // full day
-      return { top: '#8fc7e8', bottom: '#cfe9f7', night: 0, sun: true, starAlpha: 0, clock: 'day' };
-    }
+    if (p < 0.5) return { top: '#8fc7e8', bottom: '#cfe9f7', night: 0, sun: true, starAlpha: 0, clock: 'day' };
     if (p < 0.72) {
-      // golden hour -> dusk
       const t = (p - 0.5) / 0.22;
-      return { top: mix('#8fc7e8', '#43326b', t), bottom: mix('#cfe9f7', '#e8875f', t), night: t * 0.4, sun: !t || t < 0.5, starAlpha: t * 0.6, clock: 'dusk' };
+      return { top: mix('#8fc7e8', '#43326b', t), bottom: mix('#cfe9f7', '#e8875f', t), night: t * 0.4, sun: t < 0.5, starAlpha: t * 0.6, clock: 'dusk' };
     }
-    // night
     const t = (p - 0.72) / 0.28;
     return { top: mix('#43326b', '#141b2e', Math.min(1, t * 1.4)), bottom: mix('#e8875f', '#1d2540', Math.min(1, t * 1.4)), night: 0.4 + t * 0.6, sun: false, starAlpha: 1, clock: 'night' };
   }
@@ -154,16 +142,23 @@ export function createRenderer(canvas) {
     return `rgb(${r},${g},${bl})`;
   }
 
-  /** Sky with drifting clouds, sun or moon, stars at night, season word and a clock chip. */
   function drawSky(state, now) {
     const ph = dayPhase(state);
-    const grad = context.createLinearGradient(0, 0, 0, FIELD.groundY + 40);
+    const grad = context.createLinearGradient(0, 0, 0, 240);
     grad.addColorStop(0, ph.top);
     grad.addColorStop(1, ph.bottom);
     context.fillStyle = grad;
-    context.fillRect(0, 0, FIELD.width, FIELD.groundY + 40);
-
-    // Stars at night.
+    context.fillRect(0, 0, FIELD.width, 240);
+    // distant hills silhouettes
+    context.fillStyle = mix('#5e8a5e', '#20304a', ph.night);
+    context.beginPath();
+    context.moveTo(0, 240);
+    for (let x = 0; x <= FIELD.width; x += 60) {
+      context.lineTo(x, 190 + Math.sin(x / 140) * 26 + Math.sin(x / 47) * 8);
+    }
+    context.lineTo(FIELD.width, 240);
+    context.closePath();
+    context.fill();
     if (ph.starAlpha > 0.02) {
       for (const s of stars) {
         const tw = 0.55 + 0.45 * Math.sin(now / 700 + s.tw);
@@ -173,8 +168,6 @@ export function createRenderer(canvas) {
       }
       context.globalAlpha = 1;
     }
-
-    // Sun by day, moon by night, both on an arc.
     const t = state.dayClock / 45;
     const arcX = 140 + (FIELD.width - 280) * t;
     const arcY = 96 - Math.sin(t * Math.PI) * 62;
@@ -198,20 +191,12 @@ export function createRenderer(canvas) {
       context.arc(arcX + 9, Math.max(40, arcY + 36), 18, 0, Math.PI * 2);
       context.fill();
     }
-
-    // Drifting clouds (hidden deep at night).
     context.globalAlpha = Math.max(0.15, 1 - ph.night);
     for (const c of clouds) {
       const cx = ((c.x + now / 1000 * c.speed) % (FIELD.width + 220)) - 110;
       drawCloud(cx, c.y, c.scale);
     }
     context.globalAlpha = 1;
-
-    // Season word and a time-of-day chip.
-    text(`${SEASONS[state.season]} — Day ${state.day}`, FIELD.width / 2, 44, 30, '#3c2a14', 'center');
-    const chip = clockLabel(`${ph.clock} · ${Math.floor(state.dayClock / 45 * 24)}:00`);
-    roundRect(FIELD.width / 2 - 70, 54, 140, 26, 13, 'rgba(60,42,20,0.35)');
-    text(chip, FIELD.width / 2, 72, 14, '#fff6e5', 'center');
   }
 
   function drawCloud(x, y, scale) {
@@ -224,256 +209,227 @@ export function createRenderer(canvas) {
     context.fill();
   }
 
-  /** A tree with a trunk and three canopy blobs, swaying gently in the wind. */
-  function drawTree(x, y, size, swayPhase, season, now) {
-    const sway = Math.sin(now / 1400 + swayPhase) * 4;
-    context.fillStyle = '#6d4a2c';
-    context.fillRect(x - 5 * size, y - 34 * size, 10 * size, 38 * size);
-    const canopy = season === 2 ? '#d88f3c' : season === 3 ? '#b9c6cf' : season === 0 ? '#63a84e' : '#4e9440';
-    const canopy2 = season === 2 ? '#c67a2e' : season === 3 ? '#a7b6c2' : season === 0 ? '#7cbf5f' : '#5ea84e';
-    context.fillStyle = canopy;
+  /** A diamond tile (isometric). */
+  function diamond(cx, cy, w, h) {
     context.beginPath();
-    context.arc(x + sway, y - 46 * size, 22 * size, 0, Math.PI * 2);
-    context.fill();
-    context.fillStyle = canopy2;
-    context.beginPath();
-    context.arc(x - 14 * size + sway * 0.8, y - 36 * size, 15 * size, 0, Math.PI * 2);
-    context.arc(x + 14 * size + sway * 0.8, y - 36 * size, 15 * size, 0, Math.PI * 2);
-    context.fill();
-    if (season === 3) {
-      // snow caps
-      context.fillStyle = 'rgba(255,255,255,0.75)';
-      context.beginPath();
-      context.arc(x + sway, y - 52 * size, 10 * size, 0, Math.PI * 2);
-      context.fill();
-    }
+    context.moveTo(cx, cy - h / 2);
+    context.lineTo(cx + w / 2, cy);
+    context.lineTo(cx, cy + h / 2);
+    context.lineTo(cx - w / 2, cy);
+    context.closePath();
   }
 
-  /** The farmhouse: warm walls, roof, window glowing at night, a chimney with smoke puffs. */
-  function drawHouse(season, night, now) {
-    const x = 1060, y = 132;
-    const w = 150, h = 84;
-    // smoke puffs
-    context.fillStyle = `rgba(240,240,235,${0.5 - night * 0.25})`;
-    for (let i = 0; i < 3; i += 1) {
-      const t = ((now / 1600 + i * 0.33) % 1);
-      const px = x + 118 + t * 10;
-      const py = y - 66 - t * 34;
-      context.beginPath();
-      context.arc(px, py, 6 + t * 8, 0, Math.PI * 2);
-      context.fill();
-    }
-    // walls
-    context.fillStyle = '#e8d3ae';
-    context.fillRect(x, y, w, h);
-    // roof
-    context.fillStyle = '#a0522d';
+  /** The whole iso world: tiles back-to-front, then the things that stand on them. */
+  function drawWorld(state, tiles, player, animals, now, fx) {
+    const season = state.season;
+    const grassBase = season === 3 ? '#cfd8de' : season === 2 ? '#b9a04e' : PALETTE.grass;
+    const grassSide = season === 3 ? '#aeb9c2' : season === 2 ? '#97823e' : PALETTE.grassDark;
+
+    // The ground slab edges (the "3D" thickness of the valley floor).
+    const left = tileCenter(GRID.rows - 1, 0);
+    const bottom = tileCenter(GRID.rows - 1, GRID.cols - 1);
+    const right = tileCenter(GRID.rows - 1, GRID.cols - 1);
+    const rightEdge = tileCenter(0, GRID.cols - 1);
+    const depth = 26;
+    const yardW = 5 * GRID.tileW;
+    context.fillStyle = mix('#5d3d24', '#2a1c10', 0.2);
     context.beginPath();
-    context.moveTo(x - 12, y);
-    context.lineTo(x + w / 2, y - 52);
-    context.lineTo(x + w + 12, y);
+    context.moveTo(left.x - GRID.tileW / 2, left.y);
+    context.lineTo(bottom.x - GRID.tileW / 2, bottom.y);
+    context.lineTo(bottom.x - GRID.tileW / 2, bottom.y + depth);
+    context.lineTo(left.x - GRID.tileW / 2, left.y + depth);
     context.closePath();
     context.fill();
-    // door + window (glows at night)
-    context.fillStyle = '#6d4a2c';
-    context.fillRect(x + 18, y + 34, 30, 50);
-    context.fillStyle = night > 0.35 ? '#ffd97a' : '#9fc4e0';
-    context.fillRect(x + 92, y + 22, 34, 28);
-    context.strokeStyle = '#6d4a2c';
-    context.lineWidth = 3;
-    context.strokeRect(x + 92, y + 22, 34, 28);
-    // chimney
-    context.fillStyle = '#8a5a3c';
-    context.fillRect(x + 108, y - 40, 20, 30);
-  }
-
-  /** The pond with animated ripples, at the field's bottom-left corner. */
-  function drawPond(now, season) {
-    const x = 60, y = 636, rx = 86, ry = 30;
-    const frozen = season === 3;
-    context.fillStyle = frozen ? '#bcd6e8' : '#5e9ec4';
+    context.fillStyle = mix('#4a301c', '#221509', 0.2);
     context.beginPath();
-    context.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    context.moveTo(bottom.x + GRID.tileW / 2, bottom.y);
+    context.lineTo(rightEdge.x + GRID.tileW / 2, rightEdge.y);
+    context.lineTo(rightEdge.x + GRID.tileW / 2, rightEdge.y + depth);
+    context.lineTo(bottom.x + GRID.tileW / 2, bottom.y + depth);
+    context.closePath();
     context.fill();
-    context.strokeStyle = frozen ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.45)';
-    context.lineWidth = 2;
-    for (let i = 0; i < 3; i += 1) {
-      const rp = ((now / 2200 + i * 0.33) % 1);
-      context.globalAlpha = 1 - rp;
-      context.beginPath();
-      context.ellipse(x, y, rx * (0.25 + rp * 0.7), ry * (0.25 + rp * 0.7), 0, 0, Math.PI * 2);
-      context.stroke();
-    }
-    context.globalAlpha = 1;
-  }
 
-  function drawFarm(state, plots, player, now, fx) {
-    const season = state.season;
-    // Grass base with mown stripes; seasons tint it.
-    const grass = season === 3 ? '#cfd8de' : season === 2 ? '#b9a04e' : PALETTE.grass;
-    const grassDark = season === 3 ? '#bcc7d0' : season === 2 ? '#a68c42' : PALETTE.grassDark;
-    context.fillStyle = grass;
-    context.fillRect(0, FIELD.groundY + 40, FIELD.width, FIELD.height - FIELD.groundY - 40);
-    context.fillStyle = grassDark;
-    for (let y = FIELD.groundY + 40; y < FIELD.height; y += 48) {
-      context.fillRect(0, y, FIELD.width, 24);
-    }
-    // Dirt paths between plot rows.
-    context.fillStyle = season === 3 ? '#c2b39a' : '#c9b38f';
-    for (let row = 1; row < GRID.rows; row += 1) {
-      context.fillRect(0, GRID.originY + row * GRID.tile - 6, FIELD.width, 12);
-    }
+    // East yard: extra grass bands to the right of the field, ending under the barn.
+    const yardX = rightEdge.x + GRID.tileW / 2;
+    const yardY0 = rightEdge.y;
+    const yardY1 = bottom.y;
+    // top surface: a parallelogram sloping down-right
+    context.fillStyle = grassBase;
+    context.beginPath();
+    context.moveTo(yardX, yardY0);
+    context.lineTo(yardX + yardW, yardY0 + GRID.tileH * 2.5);
+    context.lineTo(yardX + yardW, yardY1 + GRID.tileH * 2.5);
+    context.lineTo(yardX, yardY1);
+    context.closePath();
+    context.fill();
+    // front edge of the yard
+    context.fillStyle = grassSide;
+    context.beginPath();
+    context.moveTo(yardX + yardW, yardY0 + GRID.tileH * 2.5);
+    context.lineTo(yardX + yardW, yardY1 + GRID.tileH * 2.5 + depth);
+    context.lineTo(yardX, yardY1 + depth);
+    context.lineTo(yardX, yardY1);
+    context.closePath();
+    context.fill();
 
-    // Plots.
-    for (const plot of plots) {
-      const x = GRID.originX + plot.col * GRID.tile;
-      const y = GRID.originY + plot.row * GRID.tile;
-      const locked = plot.row >= state.rowsUnlocked;
-      if (locked) {
-        context.fillStyle = grassDark;
-        context.fillRect(x + 4, y + 4, GRID.tile - 8, GRID.tile - 8);
-        // little fence
-        context.strokeStyle = '#7a5c38';
-        context.lineWidth = 4;
+    // Tiles in painter order.
+    const ordered = tiles.slice().sort((a, b) => (a.row + a.col) - (b.row + b.col));
+    for (const tile of ordered) {
+      const { x: cx, y: cy } = tileCenter(tile.row, tile.col);
+      const w = GRID.tileW, h = GRID.tileH;
+      if (tile.kind === 'river') {
+        const ripple = Math.sin(now / 500 + (tile.row + tile.col) * 1.3) * 3;
+        context.fillStyle = PALETTE.waterDeep;
+        diamond(cx, cy + 4, w, h);
+        context.fill();
+        context.fillStyle = PALETTE.water;
+        diamond(cx, cy + ripple * 0.4, w - 8, h - 6);
+        context.fill();
+        context.strokeStyle = 'rgba(255,255,255,0.35)';
+        context.lineWidth = 2;
+        const streak = ((now / 300 + tile.row * 97) % 60) - 30;
         context.beginPath();
-        context.moveTo(x + 12, y + GRID.tile / 2);
-        context.lineTo(x + GRID.tile - 12, y + GRID.tile / 2);
+        context.moveTo(cx + streak - 12, cy + 2);
+        context.lineTo(cx + streak + 8, cy + 2);
         context.stroke();
-        for (let px = x + 16; px < x + GRID.tile - 8; px += 22) {
+        continue;
+      }
+      let topColor = grassBase;
+      if (tile.kind === 'bridge') topColor = PALETTE.wood;
+      else if (tile.tilled) {
+        const m = Math.max(0, Math.min(1, tile.moisture));
+        topColor = mix('#b08a5e', '#6e4a2c', m);
+      }
+      context.fillStyle = topColor;
+      diamond(cx, cy, w, h);
+      context.fill();
+      if ((tile.row + tile.col) % 2 === 0 && tile.kind !== 'bridge') {
+        context.fillStyle = 'rgba(0,0,0,0.05)';
+        diamond(cx, cy, w, h);
+        context.fill();
+      }
+      if (tile.tilled && tile.kind !== 'bridge') {
+        context.strokeStyle = 'rgba(0,0,0,0.16)';
+        context.lineWidth = 1.5;
+        for (let k = -1; k <= 1; k += 1) {
           context.beginPath();
-          context.moveTo(px, y + GRID.tile / 2 - 10);
-          context.lineTo(px, y + GRID.tile / 2 + 10);
+          context.moveTo(cx - w / 4, cy + k * 7);
+          context.lineTo(cx + w / 4 - 4, cy + k * 7 - 3);
           context.stroke();
         }
-        continue;
       }
-      if (!plot.tilled) {
-        // grass tuft variation, deterministic per plot
-        context.fillStyle = grass;
-        context.fillRect(x + 4, y + 4, GRID.tile - 8, GRID.tile - 8);
-        context.fillStyle = grassDark;
-        for (let i = 0; i < 4; i += 1) {
-          const gx = x + 14 + hash2(plot.row * 12 + plot.col, i) * (GRID.tile - 28);
-          const gy = y + 14 + hash2(plot.col * 12 + plot.row, i + 9) * (GRID.tile - 28);
-          context.fillRect(gx, gy, 3, 8);
-        }
-        continue;
-      }
-      // Tilled soil: moisture visibly darkens it, and dries toward the pale colour.
-      const m = Math.max(0, Math.min(1, plot.moisture));
-      context.fillStyle = mix('#a9825c', PALETTE.soilWet, m);
-      context.fillRect(x + 6, y + 6, GRID.tile - 12, GRID.tile - 12);
-      context.fillStyle = mix('#8a6239', '#4a301c', m);
-      for (let fy = y + 16; fy < y + GRID.tile - 12; fy += 14) {
-        context.fillRect(x + 10, fy, GRID.tile - 20, 3);
-      }
-
-      // Crop: stem sways with wind; stages differ in shape, not just size.
-      if (plot.crop) {
-        const spec = CROPS[plot.crop];
-        const cx = x + GRID.tile / 2;
-        const cy = y + GRID.tile / 2 + 12;
-        const sway = Math.sin(now / 900 + hash2(plot.row, plot.col) * 6.28) * (2 + plot.stage);
-        const ripe = plot.stage === STAGE_RIPE;
-        // bounce for ripe crops
-        const bounce = ripe ? Math.abs(Math.sin(now / 280 + hash2(plot.col, 5))) * 4 : 0;
-        // stem
-        context.strokeStyle = spec.leaf;
-        context.lineWidth = 4;
-        context.beginPath();
-        context.moveTo(cx, cy);
-        context.quadraticCurveTo(cx + sway * 0.5, cy - 12 - plot.stage * 5, cx + sway, cy - 20 - plot.stage * 7 + bounce);
-        context.stroke();
-        // leaves
-        context.fillStyle = spec.leaf;
-        const leafY = cy - 10 - plot.stage * 6;
-        context.beginPath();
-        context.ellipse(cx - 9 + sway * 0.7, leafY, 9, 5, -0.6, 0, Math.PI * 2);
-        context.fill();
-        context.beginPath();
-        context.ellipse(cx + 9 + sway * 0.7, leafY, 9, 5, 0.6, 0, Math.PI * 2);
-        context.fill();
-        if (plot.stage >= STAGE_SPROUT) {
-          const r = 5 + plot.stage * 3;
-          context.fillStyle = spec.fruit;
+      if (tile.kind === 'bridge') {
+        context.strokeStyle = PALETTE.woodDark;
+        context.lineWidth = 2;
+        for (let k = -3; k <= 3; k += 1) {
           context.beginPath();
-          context.arc(cx + sway, cy - 24 - plot.stage * 5 + bounce, r, 0, Math.PI * 2);
-          context.fill();
-          // highlight
-          context.fillStyle = 'rgba(255,255,255,0.35)';
-          context.beginPath();
-          context.arc(cx + sway - r * 0.3, cy - 26 - plot.stage * 5 + bounce - r * 0.3, r * 0.32, 0, Math.PI * 2);
-          context.fill();
+          context.moveTo(cx + k * 9 - 3, cy - h / 2 + 4);
+          context.lineTo(cx + k * 9 + 3, cy + h / 2 - 4);
+          context.stroke();
         }
-        if (ripe) {
-          // gold star marker, gently pulsing
-          const rr = 6 + Math.sin(now / 300 + plot.col) * 1.5;
-          context.fillStyle = PALETTE.coin;
-          star(cx, y + 16, rr, rr * 0.45, 5);
-        }
+        context.fillStyle = PALETTE.woodDark;
+        context.fillRect(cx - w / 2 + 2, cy - 16, 4, 16);
+        context.fillRect(cx + w / 2 - 6, cy - 16, 4, 16);
+        context.fillRect(cx - w / 2 + 2, cy - 17, w - 4, 3);
       }
     }
 
-    // Watering sparkles and harvest floaters live above the plots.
-    if (fx) drawFx(fx, now);
-
-    // Scenery behind the player: trees, house, pond, rocks, fence top.
-    context.strokeStyle = '#8a5a3c';
-    context.lineWidth = 5;
-    context.beginPath();
-    context.moveTo(0, GRID.originY - 14);
-    context.lineTo(FIELD.width, GRID.originY - 14);
-    context.stroke();
-    for (let px = 10; px < FIELD.width; px += 40) {
-      context.beginPath();
-      context.moveTo(px, GRID.originY - 24);
-      context.lineTo(px, GRID.originY - 4);
-      context.stroke();
+    // Second pass: things that stand on tiles.
+    for (const tile of ordered) {
+      const { x: cx, y: cy } = tileCenter(tile.row, tile.col);
+      if (tile.crop && tile.tilled) drawCrop(tile, cx, cy, now, season);
+      if (tile.kind === 'grass' && !tile.tilled) {
+        const r1 = hash2(tile.row, tile.col);
+        if (r1 < 0.4) {
+          context.strokeStyle = grassSide;
+          context.lineWidth = 2;
+          for (let k = 0; k < 3; k += 1) {
+            const gx = cx + (r1 * 40 - 20) + k * 4;
+            context.beginPath();
+            context.moveTo(gx, cy + 2);
+            context.quadraticCurveTo(gx + Math.sin(now / 800 + k) * 2, cy - 5, gx + Math.sin(now / 800 + k) * 3, cy - 10);
+            context.stroke();
+          }
+        }
+      }
+      if (tile.row >= state.rowsUnlocked && tile.kind === 'grass') {
+        context.fillStyle = '#8a5a3c';
+        context.fillRect(cx - 26, cy - 14, 3, 14);
+        context.fillRect(cx - 18, cy - 10, 3, 10);
+        context.fillRect(cx - 27, cy - 13, 11, 2);
+      }
     }
-    drawHouse(state.season, dayPhase(state).night, now);
+
+    drawBarn(now, season, dayPhase(state).night);
+    drawWell(now);
     for (const t of trees) drawTree(t.x, t.y, t.size, t.sway, season, now);
     drawPond(now, season);
-    context.fillStyle = '#8f9aa5';
-    for (const r of rocks) {
-      context.beginPath();
-      context.arc(r.x, r.y, r.r, 0, Math.PI * 2);
-      context.fill();
-      context.fillStyle = '#a8b3bd';
-      context.beginPath();
-      context.arc(r.x - r.r * 0.25, r.y - r.r * 0.25, r.r * 0.6, 0, Math.PI * 2);
-      context.fill();
-      context.fillStyle = '#8f9aa5';
-    }
+    const critters = [
+      ...animals.chickens.map((c) => ({ y: c.y, draw: () => drawChicken(c, now) })),
+      ...animals.cows.map((c) => ({ y: c.y, draw: () => drawCow(c, now) })),
+    ].sort((a, b) => a.y - b.y);
+    for (const cr of critters) cr.draw();
+    drawFarmer(player, now, fx);
+  }
 
-    // The farmer: shadow, body with a swing, head, straw hat, held tool that follows the swing.
-    const walking = player.bob > 0.05;
-    const bob = walking ? Math.abs(Math.sin(player.bob)) * 3 : 0;
-    const swing = walking ? Math.sin(player.bob) * 5 : 0;
-    const px = player.x;
-    const py = player.y - bob;
-    context.fillStyle = 'rgba(0,0,0,0.25)';
+  /** A crop sprite standing on tile centre. */
+  function drawCrop(tile, cx, cy, now, season) {
+    const spec = CROPS[tile.crop];
+    const ripe = tile.stage === STAGE_RIPE;
+    const sway = Math.sin(now / 900 + hash2(tile.row, tile.col) * 6.28) * (2 + tile.stage);
+    const bounce = ripe ? Math.abs(Math.sin(now / 280 + hash2(tile.col, 5))) * 3 : 0;
+    const baseY = cy + 4;
+    context.fillStyle = 'rgba(0,0,0,0.18)';
     context.beginPath();
-    context.ellipse(px, player.y + 18, 16, 6, 0, 0, Math.PI * 2);
+    context.ellipse(cx, baseY, 12, 4, 0, 0, Math.PI * 2);
     context.fill();
-    // legs alternate while walking
-    context.fillStyle = '#33415c';
-    context.fillRect(px - 9, py - 4, 7, 16 + (walking ? swing * 0.5 : 0));
-    context.fillRect(px + 2, py - 4, 7, 16 - (walking ? swing * 0.5 : 0));
-    // body
-    context.fillStyle = PALETTE.player;
-    context.fillRect(px - 12, py - 28, 24, 26);
-    // arms
-    context.fillStyle = '#f2c99a';
-    context.fillRect(px - 17, py - 24 + swing, 5, 14);
-    context.fillRect(px + 12, py - 24 - swing, 5, 14);
-    // head
-    context.fillRect(px - 8, py - 38, 16, 12);
-    // straw hat
-    context.fillStyle = PALETTE.playerHat;
-    context.fillRect(px - 14, py - 40, 28, 6);
-    context.fillRect(px - 9, py - 46, 18, 6);
-    // held tool beside the arm
-    drawHeldTool(px + 17, py - 14 - swing, TOOL_ORDER[toolOf(fx)], now);
+    if (tile.stage === STAGE_SPROUT) {
+      context.fillStyle = spec.leaf;
+      context.beginPath();
+      context.ellipse(cx - 4, baseY - 6, 5, 2.5, -0.5, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.ellipse(cx + 4, baseY - 6, 5, 2.5, 0.5, 0, Math.PI * 2);
+      context.fill();
+      return;
+    }
+    const stemH = 10 + tile.stage * 9;
+    context.strokeStyle = spec.leaf;
+    context.lineWidth = 3.5;
+    context.beginPath();
+    context.moveTo(cx, baseY);
+    context.quadraticCurveTo(cx + sway * 0.5, baseY - stemH * 0.6, cx + sway, baseY - stemH + bounce);
+    context.stroke();
+    context.fillStyle = spec.leaf;
+    context.beginPath();
+    context.ellipse(cx - 7 + sway * 0.6, baseY - stemH * 0.55, 7, 3.5, -0.6, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.ellipse(cx + 7 + sway * 0.6, baseY - stemH * 0.55, 7, 3.5, 0.6, 0, Math.PI * 2);
+    context.fill();
+    if (tile.stage >= 2 || ripe) {
+      const fy = baseY - stemH - 7 + bounce;
+      const r = 7 + tile.stage * 1.6;
+      context.fillStyle = spec.fruit;
+      context.beginPath();
+      context.arc(cx + sway, fy, r, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = spec.iso;
+      context.beginPath();
+      context.arc(cx + sway, fy, r, -0.4, 1.8);
+      context.lineTo(cx + sway, fy);
+      context.closePath();
+      context.fill();
+      context.fillStyle = 'rgba(255,255,255,0.5)';
+      context.beginPath();
+      context.arc(cx + sway - r * 0.35, fy - r * 0.4, r * 0.22, 0, Math.PI * 2);
+      context.fill();
+      if (ripe) {
+        const rr = 5 + Math.sin(now / 300 + tile.col) * 1.2;
+        context.fillStyle = PALETTE.coin;
+        star(cx, cy - GRID.tileH / 2 - 6, rr, rr * 0.45, 5);
+      }
+    }
   }
 
   function star(cx, cy, rOut, rIn, points) {
@@ -490,41 +446,316 @@ export function createRenderer(canvas) {
     context.fill();
   }
 
-  /** The current tool index rides on the fx object so the render can draw the held tool. */
-  function toolOf(fx) {
-    return fx && typeof fx.tool === 'number' ? fx.tool : 0;
+  /** Red barn with hayloft and silo — the valley's landmark. */
+  function drawBarn(now, season, night) {
+    const x = 1010, y = 440, w = 130, h = 84;
+    context.fillStyle = 'rgba(0,0,0,0.25)';
+    context.beginPath();
+    context.ellipse(x + w / 2, y + h + 8, w * 0.62, 16, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = mix('#c04a3a', '#5a2620', night * 0.5);
+    context.fillRect(x, y, w, h);
+    context.fillStyle = mix('#9e3a2c', '#4a1e18', night * 0.5);
+    context.fillRect(x + w - 26, y, 26, h);
+    context.fillStyle = mix('#7c5228', '#3a2410', night * 0.4);
+    context.fillRect(x + 44, y + 40, 62, h - 40);
+    context.strokeStyle = '#3a2410';
+    context.lineWidth = 2;
+    for (let k = 0; k < 3; k += 1) {
+      context.beginPath();
+      context.moveTo(x + 52 + k * 16, y + 42);
+      context.lineTo(x + 52 + k * 16, y + h - 2);
+      context.stroke();
+    }
+    context.fillStyle = mix('#2b1c10', '#0e0906', night * 0.5);
+    context.fillRect(x + 58, y + 8, 34, 24);
+    const ridge = { x: x + w / 2, y: y - 34 };
+    context.fillStyle = mix('#a8463a', '#54201c', night * 0.5);
+    context.beginPath();
+    context.moveTo(x - 10, y);
+    context.lineTo(ridge.x, ridge.y);
+    context.lineTo(ridge.x, ridge.y + 8);
+    context.lineTo(x - 10, y + 6);
+    context.closePath();
+    context.fill();
+    context.fillStyle = mix('#8a3a30', '#401814', night * 0.5);
+    context.beginPath();
+    context.moveTo(ridge.x, ridge.y);
+    context.lineTo(x + w + 10, y);
+    context.lineTo(x + w + 10, y + 6);
+    context.lineTo(ridge.x, ridge.y + 8);
+    context.closePath();
+    context.fill();
+    context.fillStyle = mix('#d8d3c8', '#6a675f', night * 0.5);
+    context.fillRect(x + w - 4, y - 44, 34, h + 44);
+    context.fillStyle = mix('#b8b3a8', '#565349', night * 0.5);
+    context.beginPath();
+    context.moveTo(x + w - 8, y - 44);
+    context.lineTo(x + w + 13, y - 62);
+    context.lineTo(x + w + 34, y - 44);
+    context.closePath();
+    context.fill();
+    context.strokeStyle = '#5a4632';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(ridge.x, ridge.y);
+    context.lineTo(ridge.x, ridge.y - 16);
+    context.stroke();
+    const vaneAng = Math.sin(now / 2600) * 1.2;
+    context.beginPath();
+    context.moveTo(ridge.x - 8 + Math.cos(vaneAng) * 6, ridge.y - 12 + Math.sin(vaneAng) * 3);
+    context.lineTo(ridge.x + 8 + Math.cos(vaneAng) * 6, ridge.y - 12 + Math.sin(vaneAng) * 3);
+    context.stroke();
+    if (season === 3) {
+      context.fillStyle = 'rgba(255,255,255,0.85)';
+      context.fillRect(x - 10, y - 4, w + 20, 4);
+    }
   }
 
-  function drawHeldTool(x, y, toolName, now) {
+  /** Stone well with a little roof. */
+  function drawWell(now) {
+    const x = 250, y = 590;
+    context.fillStyle = 'rgba(0,0,0,0.22)';
+    context.beginPath();
+    context.ellipse(x, y + 22, 26, 9, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#8f9aa5';
+    context.beginPath();
+    context.ellipse(x, y, 24, 12, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#2b3a46';
+    context.beginPath();
+    context.ellipse(x, y - 2, 16, 8, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#a8b3bd';
+    context.beginPath();
+    context.ellipse(x, y - 3, 22, 9, 0, Math.PI, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = '#7c5228';
+    context.lineWidth = 4;
+    context.beginPath();
+    context.moveTo(x - 20, y - 4); context.lineTo(x - 20, y - 34);
+    context.moveTo(x + 20, y - 4); context.lineTo(x + 20, y - 34);
+    context.stroke();
+    context.fillStyle = '#a4713d';
+    context.beginPath();
+    context.moveTo(x - 26, y - 32);
+    context.lineTo(x, y - 46);
+    context.lineTo(x + 26, y - 32);
+    context.closePath();
+    context.fill();
+    context.strokeStyle = '#d8c9a0';
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(x, y - 34);
+    context.lineTo(x, y - 16 + Math.sin(now / 1400) * 2);
+    context.stroke();
+    context.fillStyle = '#7c5228';
+    context.fillRect(x - 4, y - 14 + Math.sin(now / 1400) * 2, 8, 6);
+  }
+
+  function drawTree(x, y, size, swayPhase, season, now) {
+    const sway = Math.sin(now / 1400 + swayPhase) * 4;
+    context.fillStyle = 'rgba(0,0,0,0.2)';
+    context.beginPath();
+    context.ellipse(x, y + 2, 20 * size, 7 * size, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#6d4a2c';
+    context.fillRect(x - 5 * size, y - 34 * size, 10 * size, 38 * size);
+    const canopy = season === 2 ? '#d88f3c' : season === 3 ? '#b9c6cf' : season === 0 ? '#63a84e' : '#4e9440';
+    const canopy2 = season === 2 ? '#c67a2e' : season === 3 ? '#a7b6c2' : season === 0 ? '#7cbf5f' : '#5ea84e';
+    context.fillStyle = canopy;
+    context.beginPath();
+    context.arc(x + sway, y - 48 * size, 22 * size, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = canopy2;
+    context.beginPath();
+    context.arc(x - 14 * size + sway * 0.8, y - 36 * size, 15 * size, 0, Math.PI * 2);
+    context.arc(x + 14 * size + sway * 0.8, y - 36 * size, 15 * size, 0, Math.PI * 2);
+    context.fill();
+    if (season === 3) {
+      context.fillStyle = 'rgba(255,255,255,0.75)';
+      context.beginPath();
+      context.arc(x + sway, y - 54 * size, 10 * size, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  function drawPond(now, season) {
+    const x = 210, y = 330, rx = 66, ry = 22;
+    const frozen = season === 3;
+    context.fillStyle = frozen ? '#bcd6e8' : '#57a0d4';
+    context.beginPath();
+    context.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = frozen ? '#a6c4da' : '#3a77a8';
+    context.beginPath();
+    context.ellipse(x, y, rx * 0.72, ry * 0.7, 0, 0, Math.PI * 2);
+    context.fill();
+    if (!frozen) {
+      context.strokeStyle = 'rgba(255,255,255,0.5)';
+      context.lineWidth = 1.6;
+      for (let i = 0; i < 3; i += 1) {
+        const rp = ((now / 2100 + i * 0.33) % 1);
+        context.globalAlpha = 1 - rp;
+        context.beginPath();
+        context.ellipse(x, y, rx * (0.2 + rp * 0.75), ry * (0.2 + rp * 0.75), 0, 0, Math.PI * 2);
+        context.stroke();
+      }
+      context.globalAlpha = 1;
+    }
+    for (let i = 0; i < 4; i += 1) {
+      const cx2 = x - rx + 8 + i * 14;
+      const sway = Math.sin(now / 1100 + i) * 3;
+      context.strokeStyle = '#4e7a3a';
+      context.lineWidth = 2.5;
+      context.beginPath();
+      context.moveTo(cx2, y + ry - 2);
+      context.quadraticCurveTo(cx2 + sway * 0.5, y + ry - 16, cx2 + sway, y + ry - 26);
+      context.stroke();
+      context.fillStyle = '#7c5228';
+      context.fillRect(cx2 + sway - 2, y + ry - 32, 4, 9);
+    }
+  }
+
+  function drawChicken(c, now) {
+    const peck = c.wait > 0 && c.wait < 0.8 ? Math.abs(Math.sin(now / 120 + c.phase)) * 4 : 0;
+    context.fillStyle = 'rgba(0,0,0,0.2)';
+    context.beginPath();
+    context.ellipse(c.x, c.y + 8, 10, 4, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#f5f0e6';
+    context.beginPath();
+    context.ellipse(c.x, c.y, 10, 8, 0, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.arc(c.x + 7, c.y - 7 - peck, 5.5, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#e8a03c';
+    context.beginPath();
+    context.moveTo(c.x + 12, c.y - 7 - peck);
+    context.lineTo(c.x + 17, c.y - 6 - peck);
+    context.lineTo(c.x + 12, c.y - 4 - peck);
+    context.closePath();
+    context.fill();
+    context.fillStyle = '#d44a3a';
+    context.fillRect(c.x + 5, c.y - 14 - peck, 4, 3);
+    context.fillStyle = '#2b2317';
+    context.beginPath();
+    context.arc(c.x + 9, c.y - 8 - peck, 1.2, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#e0d8c8';
+    context.beginPath();
+    context.moveTo(c.x - 9, c.y - 2);
+    context.lineTo(c.x - 15, c.y - 8);
+    context.lineTo(c.x - 8, c.y - 5);
+    context.closePath();
+    context.fill();
+  }
+
+  function drawCow(c, now) {
+    const swish = Math.sin(now / 900 + c.phase) * 6;
+    context.fillStyle = 'rgba(0,0,0,0.22)';
+    context.beginPath();
+    context.ellipse(c.x, c.y + 16, 26, 8, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#e8e2d6';
+    context.fillRect(c.x - 16, c.y + 6, 5, 12);
+    context.fillRect(c.x - 6, c.y + 6, 5, 12);
+    context.fillRect(c.x + 5, c.y + 6, 5, 12);
+    context.fillRect(c.x + 14, c.y + 6, 5, 12);
+    context.fillStyle = '#f2ede2';
+    context.beginPath();
+    context.ellipse(c.x, c.y, 22, 13, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#3a3128';
+    context.beginPath();
+    context.ellipse(c.x - 8, c.y - 3, 7, 5, 0.4, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.ellipse(c.x + 9, c.y + 2, 6, 4, -0.5, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#f2ede2';
+    context.beginPath();
+    context.ellipse(c.x - 24, c.y - 6, 10, 8, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#e8b8a8';
+    context.beginPath();
+    context.ellipse(c.x - 30, c.y - 3, 6, 4.5, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#d8cfb8';
+    context.beginPath();
+    context.arc(c.x - 20, c.y - 14, 3, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.arc(c.x - 28, c.y - 13, 3, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#2b2317';
+    context.beginPath();
+    context.arc(c.x - 26, c.y - 8, 1.4, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = '#e8e2d6';
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(c.x + 21, c.y - 4);
+    context.quadraticCurveTo(c.x + 30, c.y + swish * 0.4, c.x + 27, c.y + 10 + swish * 0.3);
+    context.stroke();
+  }
+
+  function drawFarmer(player, now, fx) {
+    const walking = player.bob > 0.05;
+    const bob = walking ? Math.abs(Math.sin(player.bob)) * 3 : 0;
+    const swing = walking ? Math.sin(player.bob) * 5 : 0;
+    const toolSwing = player.toolSwing > 0 ? Math.sin((0.35 - player.toolSwing) / 0.35 * Math.PI) * 20 : 0;
+    const px = player.x, py = player.y - bob;
+    context.fillStyle = 'rgba(0,0,0,0.28)';
+    context.beginPath();
+    context.ellipse(px, player.y + 16, 14, 6, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#33415c';
+    context.fillRect(px - 8, py - 4, 6, 15 + (walking ? swing * 0.5 : 0));
+    context.fillRect(px + 2, py - 4, 6, 15 - (walking ? swing * 0.5 : 0));
+    context.fillStyle = PALETTE.player;
+    context.fillRect(px - 11, py - 26, 22, 24);
+    context.fillStyle = '#f2c99a';
+    context.fillRect(px - 15, py - 22 + swing, 5, 13);
+    context.fillRect(px + 10, py - 22 - swing - toolSwing, 5, 13);
+    context.fillRect(px - 7, py - 35, 14, 11);
+    context.fillStyle = PALETTE.playerHat;
+    context.fillRect(px - 13, py - 37, 26, 5);
+    context.fillRect(px - 8, py - 43, 16, 6);
+    drawHeldTool(px + 14, py - 12 - swing - toolSwing, fx && typeof fx.tool === 'number' ? TOOL_ORDER[fx.tool] : 'hoe');
+  }
+
+  function drawHeldTool(x, y, toolName) {
     context.save();
     context.translate(x, y);
     if (toolName === 'hoe') {
       context.strokeStyle = '#8a5a3c';
-      context.lineWidth = 4;
-      context.beginPath(); context.moveTo(0, 0); context.lineTo(4, -26); context.stroke();
+      context.lineWidth = 3.5;
+      context.beginPath(); context.moveTo(0, 0); context.lineTo(5, -22); context.stroke();
       context.fillStyle = '#9aa5b1';
-      context.fillRect(0, -30, 12, 5);
+      context.fillRect(2, -26, 11, 4);
     } else if (toolName === 'seed') {
       context.fillStyle = '#c98a4b';
-      context.beginPath(); context.arc(0, -8, 8, 0, Math.PI * 2); context.fill();
+      context.beginPath(); context.arc(0, -7, 7, 0, Math.PI * 2); context.fill();
       context.fillStyle = '#6d4a2c';
-      context.fillRect(-3, -20, 6, 8);
+      context.fillRect(-3, -17, 6, 8);
     } else if (toolName === 'water') {
       context.fillStyle = '#7fa6c9';
-      context.beginPath(); context.arc(0, -8, 8, 0, Math.PI * 2); context.fill();
+      context.beginPath(); context.arc(0, -7, 7, 0, Math.PI * 2); context.fill();
       context.strokeStyle = '#7fa6c9'; context.lineWidth = 3;
-      context.beginPath(); context.moveTo(7, -12); context.lineTo(14, -18); context.stroke();
+      context.beginPath(); context.moveTo(6, -10); context.lineTo(12, -15); context.stroke();
     } else {
       context.strokeStyle = '#b0b8c1';
       context.lineWidth = 3;
-      context.beginPath(); context.moveTo(0, 0); context.lineTo(6, -22); context.stroke();
+      context.beginPath(); context.moveTo(0, 0); context.lineTo(5, -19); context.stroke();
       context.strokeStyle = '#6d4a2c';
-      context.beginPath(); context.moveTo(0, 0); context.lineTo(-2, 8); context.stroke();
+      context.beginPath(); context.moveTo(0, 0); context.lineTo(-2, 7); context.stroke();
     }
     context.restore();
   }
 
-  /** Effects: floaters (+12 b pop-text), water sparkles. Each fx item carries its own age. */
   function drawFx(fx, now) {
     for (const f of fx.floaters) {
       const age = (now - f.t0) / 1100;
@@ -547,17 +778,13 @@ export function createRenderer(canvas) {
       }
       context.globalAlpha = 1;
     }
-    // prune finished effects so the arrays stay small
     if (fx.floaters.length > 12) fx.floaters = fx.floaters.filter((f) => now - f.t0 < 1100);
     if (fx.sparkles.length > 16) fx.sparkles = fx.sparkles.filter((s) => now - s.t0 < 700);
   }
 
-  /** Ambient life: butterflies by day, fireflies at night, birds always, leaves/snow by season. */
   function drawAmbient(state, now) {
     const ph = dayPhase(state);
     const season = state.season;
-
-    // Falling leaves in Autumn, snow in Winter.
     if (season === 2 || season === 3) {
       for (const l of leaves) {
         l.y += l.vy / 60;
@@ -580,8 +807,6 @@ export function createRenderer(canvas) {
         }
       }
     }
-
-    // Butterflies by day, in Spring/Summer.
     if (ph.night < 0.4 && season < 2) {
       for (const b of butterflies) {
         const bx = b.x + Math.sin(now / 1000 * b.speed + b.phase) * b.amp;
@@ -596,8 +821,6 @@ export function createRenderer(canvas) {
         context.fill();
       }
     }
-
-    // Fireflies at night: drifting glowing dots.
     if (ph.night > 0.5) {
       for (const f of fireflies) {
         const fxp = f.x + Math.sin(now / 1700 + f.phase) * f.drift;
@@ -615,8 +838,6 @@ export function createRenderer(canvas) {
         context.globalAlpha = 1;
       }
     }
-
-    // Birds crossing the sky.
     for (const b of birds) {
       const bx = ((now / 1000 * b.speed + b.x * FIELD.width) % (FIELD.width + 80)) - 40;
       const by = b.y + Math.sin(now / 900 + b.flap) * 6;
@@ -628,22 +849,38 @@ export function createRenderer(canvas) {
       context.quadraticCurveTo(bx, by + 3, bx + 8, by - wing);
       context.stroke();
     }
+    if (season < 3) {
+      for (const f of flowers) {
+        const sway = Math.sin(now / 1000 + f.x) * 1.5;
+        context.strokeStyle = '#4e7a3a';
+        context.lineWidth = 1.6;
+        context.beginPath();
+        context.moveTo(f.x, f.y);
+        context.quadraticCurveTo(f.x + sway * 0.5, f.y - 6, f.x + sway, f.y - 11);
+        context.stroke();
+        context.fillStyle = f.tint;
+        context.beginPath();
+        context.arc(f.x + sway, f.y - 12, f.s, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
   }
 
   function drawHud(state, tool, now, fx) {
-    // Top-left money panel with a coin icon.
     roundRect(16, 16, 250, 64, 10, PALETTE.panelEdge);
     roundRect(20, 20, 242, 56, 8, PALETTE.panel);
     context.fillStyle = PALETTE.coin;
     context.beginPath();
     context.arc(40, 52, 13, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = '#a8842c';
     text('b', 40, 58, 14, '#a8842c', 'center');
     text(moneyLabel(`${state.money}`), 62, 60, 26, PALETTE.coin);
     text(goalLabel(`goal ${GOAL_MONEY} b`), 246, 34, 14, PALETTE.muted, 'right');
 
-    // Tool belt (top-centre-right): four slots, the held one raised and lit.
+    roundRect(16, 88, 250, 30, 8, PALETTE.panelEdge);
+    roundRect(20, 91, 242, 24, 6, PALETTE.panel);
+    text(`${SEASONS[state.season]} · Day ${state.day}`, 30, 108, 15, PALETTE.text, 'left');
+
     const slotW = 62;
     const beltX = FIELD.width - TOOL_ORDER.length * slotW - 40;
     for (let i = 0; i < TOOL_ORDER.length; i += 1) {
@@ -652,14 +889,13 @@ export function createRenderer(canvas) {
       roundRect(sx, held ? 14 : 22, slotW - 8, 52, 9, held ? '#5d4526' : PALETTE.panelEdge);
       roundRect(sx + 3, held ? 17 : 25, slotW - 14, 46, 7, held ? PALETTE.panel : '#2c211a');
       context.globalAlpha = held ? 1 : 0.55;
-      drawHeldTool(sx + slotW / 2 - 8, 58, TOOL_ORDER[i], now);
+      drawHeldTool(sx + slotW / 2 - 8, 58, TOOL_ORDER[i]);
       context.globalAlpha = 1;
       text(`${i + 1}`, sx + 6, held ? 30 : 38, 12, held ? PALETTE.accent : PALETTE.muted);
     }
 
-    // Seed stand (left column).
     const standX = 16;
-    let standY = 100;
+    let standY = 132;
     roundRect(standX, standY, 216, 26 + 34 * 4, 10, PALETTE.panelEdge);
     roundRect(standX + 4, standY + 4, 208, 18 + 34 * 4, 8, PALETTE.panel);
     text('Seeds (1-4)', standX + 16, standY + 22, 13, PALETTE.muted);
@@ -679,10 +915,9 @@ export function createRenderer(canvas) {
       standY += 34;
     }
 
-    // Harvest basket (right column).
     let basketY = 100;
-    roundRect(FIELD.width - 232, basketY, 216, 26 + 30 * 4, 10, PALETTE.panelEdge);
-    roundRect(FIELD.width - 228, basketY + 4, 208, 18 + 30 * 4, 8, PALETTE.panel);
+    roundRect(FIELD.width - 232, basketY, 216, 40 + 26 * 4, 10, PALETTE.panelEdge);
+    roundRect(FIELD.width - 228, basketY + 4, 208, 32 + 26 * 4, 8, PALETTE.panel);
     text('Basket (auto-sell)', FIELD.width - 216, basketY + 20, 13, PALETTE.muted);
     basketY += 30;
     for (let i = 0; i < keys.length; i += 1) {
@@ -690,17 +925,17 @@ export function createRenderer(canvas) {
       const spec = CROPS[key];
       context.fillStyle = spec.fruit;
       context.beginPath();
-      context.arc(FIELD.width - 206, basketY + 2, 7, 0, Math.PI * 2);
+      context.arc(FIELD.width - 206, basketY - 4, 6, 0, Math.PI * 2);
       context.fill();
-      text(`${spec.name} x${state.harvest[key] || 0} · ${spec.sell}b`, FIELD.width - 192, basketY + 6, 13, PALETTE.muted);
-      basketY += 30;
+      text(`${spec.name} x${state.harvest[key] || 0}`, FIELD.width - 192, basketY, 13, PALETTE.muted);
+      basketY += 26;
     }
+    text(`Eggs ${state.eggs}  Milk ${state.milk}`, FIELD.width - 206, basketY + 8, 15, PALETTE.text);
 
-    // Land row hint.
-    const priceIdx = state.rowsUnlocked - 2;
+    const priceIdx = state.rowsUnlocked - 3;
     if (priceIdx < LAND_PRICES.length) {
       roundRect(FIELD.width / 2 - 150, FIELD.height - 30, 300, 24, 12, 'rgba(58,44,32,0.85)');
-      text(`B: buy row ${state.rowsUnlocked + 1} — ${LAND_PRICES[priceIdx]} b`, FIELD.width / 2, FIELD.height - 13, 15, PALETTE.muted, 'center');
+      text(`B: buy field row ${state.rowsUnlocked + 1} — ${LAND_PRICES[priceIdx]} b`, FIELD.width / 2, FIELD.height - 13, 15, PALETTE.muted, 'center');
     } else {
       text('All land tended', FIELD.width / 2, FIELD.height - 13, 15, PALETTE.muted, 'center');
     }
@@ -713,42 +948,41 @@ export function createRenderer(canvas) {
     roundRect(x, y, PANEL.width, height, 14, PALETTE.panelEdge);
     roundRect(x + 6, y + 6, PANEL.width - 12, height - 12, 10, PALETTE.panel);
     context.textBaseline = 'alphabetic';
-    text(title, FIELD.width / 2, y + 74, 44, PALETTE.text, 'center');
+    text(title, FIELD.width / 2, y + 80, 46, PALETTE.text, 'center');
     for (let index = 0; index < lines.length; index += 1) {
       text(lines[index], FIELD.width / 2, y + PANEL.top + index * PANEL.line, 20, PALETTE.muted, 'center');
     }
-    text(prompt, FIELD.width / 2, y + height - 38, 22, PALETTE.accent, 'center');
+    text(prompt, FIELD.width / 2, y + height - 40, 22, PALETTE.accent, 'center');
   }
 
   const TITLE_LINES = [
-    'A farm that lives around a calendar.',
-    'Dawn to dusk: sun and moon cross the sky, fireflies come out at night.',
-    'Four seasons: crops race in Summer, rest in Winter. Plan the calendar.',
-    'Hoe, plant, water, harvest — sell, bank the profit, buy new land.',
+    'Harvest Valley — an isometric farm by the river.',
+    'A river runs through the valley; the wooden bridge crosses it.',
+    'Tend paddies west and east: hoe, plant, water, harvest, sell.',
+    'Chickens lay eggs, cows give milk. Buy new rows as you grow.',
     'WASD walk · Q/E tools · Space acts · 1-4 seeds · B buys land',
     '',
   ];
   const HELP_LINES = TITLE_LINES.slice(1, 5);
-  const PAUSED_LINES = ['The crops will wait for you.'];
+  const PAUSED_LINES = ['The valley will wait for you.'];
 
-  function draw(state, plots, player, screen, tool, best, fx) {
+  function draw(state, tiles, player, animals, screen, tool, fx) {
     const now = performance.now();
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.fillStyle = PALETTE.backdrop;
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
     drawSky(state, now);
-    drawFarm(state, plots, player, now, fx);
+    drawWorld(state, tiles, player, animals, now, fx);
     drawAmbient(state, now);
-    // Night tint over everything below the HUD.
     const night = dayPhase(state).night;
     if (night > 0.02) {
       context.fillStyle = `rgba(18,22,44,${night * 0.45})`;
       context.fillRect(0, 0, FIELD.width, FIELD.height);
     }
     if (screen === SCREEN_TITLE) {
-      TITLE_LINES[5] = state.totalEarned > 0 ? `Farm worth ${state.totalEarned} b so far.` : 'A fresh plot and a full purse. Make it grow.';
-      drawPanel('Terrace & Till', TITLE_LINES, 'Press Space to farm');
+      TITLE_LINES[5] = state.totalEarned > 0 ? `Farm worth ${state.totalEarned} b so far.` : 'A fresh valley and a full purse. Make it grow.';
+      drawPanel('Harvest Valley', TITLE_LINES, 'Press Space to farm');
       return;
     }
     drawHud(state, tool, now, fx);

@@ -1,12 +1,13 @@
-// Boot and the one loop for Terrace & Till: input is read every frame, the world advances in
+// Boot and the one loop for Harvest Valley: input is read every frame, the world advances in
 // fixed 1/60 s steps (several in a slow frame, none in a fast one), and the renderer paints what
-// is there. The game moves between four screens: title, play, paused and help.
+// is there. WASD screen movement is mapped to iso-diagonal walking before it reaches the world.
+// The game moves between four screens: title, play, paused and help.
 //
 // ?seed=N fixes the run's random stream. ?shot=start|farm|late (with &seed=N) stages that scene
 // instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
 import { CROPS, SAVE_KEY, STEP, TOOL_ORDER } from './config.js';
 import { createRandom } from './random.js';
-import { ACT_HARVEST, ACT_WATER, createWorld, EVENT_DAY, EVENT_HARVEST, EVENT_LAND, EVENT_SEASON } from './world.js';
+import { ACT_HARVEST, ACT_HOE, ACT_PLANT, ACT_WATER, createWorld, EVENT_DAY, EVENT_HARVEST, EVENT_LAND, EVENT_SEASON, EVENT_WATER } from './world.js';
 import { createInput } from './input.js';
 import { createRenderer, SCREEN_HELP, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
@@ -48,7 +49,7 @@ function runShot(name) {
   // required paints run on a timer instead; two passes let the pulse and cache paths settle.
   let painted = 0;
   function paint() {
-    renderer.draw(world.state, world.plots, world.player, scene.screen, 0, 0);
+    renderer.draw(world.state, world.tiles, world.player, { chickens: world.chickens, cows: world.cows }, scene.screen, 0, null);
     painted += 1;
     if (painted < 2) window.setTimeout(paint, 40);
     else window.__shotReady = true;
@@ -85,8 +86,8 @@ function runGame() {
     announce(`Farming. Day ${world.state.day}. ${world.state.money} b in the purse.`);
   }
 
-  function mapHeldTool(actFlag) {
-    // Space/F/click always mean "do the held tool's work on this plot".
+  function mapHeldTool() {
+    // Space/F/click always mean "do the held tool's work on this tile".
     const held = TOOL_ORDER[tool];
     if (held === 'hoe') return ACT_HOE;
     if (held === 'seed') return ACT_PLANT;
@@ -101,13 +102,9 @@ function runGame() {
       announce(`Held tool: ${TOOL_ORDER[tool]}.`);
     }
     // The generic act press becomes the held tool's action.
-    if (actions.acted & (1 << 3)) {  // ACT_HARVEST bit is set by input for a generic act press
-      actions.acted &= ~(1 << 3);
+    if (actions.acted & (1 << ACT_HARVEST)) {
+      actions.acted &= ~(1 << ACT_HARVEST);
       actions.acted |= 1 << mapHeldTool();
-    }
-    // Seed selection passes straight through; buy-land passes straight through.
-    if (actions.acted & (1 << ACT_BUY_LAND)) {
-      // keep
     }
   }
 
@@ -124,7 +121,7 @@ function runGame() {
         if (events & EVENT_DAY) announce(`Day ${world.state.day} begins.`);
         if (events & EVENT_SEASON) announce(`A new season: ${world.state.season}.`);
         if (events & EVENT_HARVEST) popText(`+${CROPS[world.lastHarvestCrop].sell} b`, '#f2c14e');
-        if (events & EVENT_LAND) announce('New land row unlocked.');
+        if (events & EVENT_LAND) announce('New field row unlocked.');
         if ((actions.acted >> ACT_WATER) & 1) sparkle();
         actions.acted = 0;  // act once per frame, not once per catch-up step
         accumulator -= STEP;
@@ -134,7 +131,7 @@ function runGame() {
     } else {
       accumulator = 0;
     }
-    renderer.draw(world.state, world.plots, world.player, screen, tool, 0, fx);
+    renderer.draw(world.state, world.tiles, world.player, { chickens: world.chickens, cows: world.cows }, screen, tool, fx);
   }
 
   // Leaving the tab pauses a running farm.
@@ -146,7 +143,7 @@ function runGame() {
     }
   });
 
-  announce('Terrace & Till. Press Space or click to farm.');
+  announce('Harvest Valley. Press Space or click to farm.');
   requestAnimationFrame(frame);
 }
 
