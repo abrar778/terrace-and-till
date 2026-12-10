@@ -46,15 +46,15 @@ export function createRenderer(canvas) {
 
   // Static scenery placement (screen-space, chosen to sit right in the iso world).
   const trees = [
-    { x: 180, y: 200, size: 1.0, sway: 1.1 },
-    { x: 250, y: 150, size: 0.85, sway: 2.3 },
-    { x: 150, y: 380, size: 1.15, sway: 0.4 },
-    { x: 220, y: 520, size: 0.9, sway: 3.6 },
-    { x: 1120, y: 210, size: 1.0, sway: 1.9 },
-    { x: 1180, y: 330, size: 0.8, sway: 4.4 },
-    { x: 1080, y: 600, size: 1.1, sway: 5.2 },
-    { x: 240, y: 640, size: 1.0, sway: 2.8 },
-    { x: 1160, y: 660, size: 0.95, sway: 0.9 },
+    { x: 60, y: 380, size: 1.0, sway: 1.1 },
+    { x: 330, y: 190, size: 0.85, sway: 2.3 },
+    { x: 250, y: 480, size: 1.15, sway: 0.4 },
+    { x: 380, y: 600, size: 0.9, sway: 3.6 },
+    { x: 880, y: 300, size: 1.0, sway: 1.9 },
+    { x: 920, y: 420, size: 0.8, sway: 4.4 },
+    { x: 700, y: 610, size: 1.1, sway: 5.2 },
+    { x: 560, y: 640, size: 1.0, sway: 2.8 },
+    { x: 980, y: 560, size: 0.95, sway: 0.9 },
   ];
   const clouds = [
     { x: 120, y: 40, scale: 1.0, speed: 9 },
@@ -84,7 +84,7 @@ export function createRenderer(canvas) {
   }
   const flowers = [];
   for (let i = 0; i < 26; i += 1) {
-    flowers.push({ x: 140 + hash2(i, 61) * 240, y: 240 + hash2(i, 63) * 400, tint: ['#f6b8d0', '#f9e2a0', '#e8e8ff'][i % 3], s: 2 + hash2(i, 65) * 2 });
+    flowers.push({ x: 300 + hash2(i, 61) * 500, y: 560 + hash2(i, 63) * 100, tint: ['#f6b8d0', '#f9e2a0', '#e8e8ff'][i % 3], s: 2 + hash2(i, 65) * 2 });
   }
 
   function resize() {
@@ -144,19 +144,46 @@ export function createRenderer(canvas) {
 
   function drawSky(state, now) {
     const ph = dayPhase(state);
-    const grad = context.createLinearGradient(0, 0, 0, 240);
+    const grad = context.createLinearGradient(0, 0, 0, 190);
     grad.addColorStop(0, ph.top);
     grad.addColorStop(1, ph.bottom);
     context.fillStyle = grad;
-    context.fillRect(0, 0, FIELD.width, 240);
-    // distant hills silhouettes
+    context.fillRect(0, 0, FIELD.width, 190);
+    // distant mountain range: two layers, tall peaks, above the HUD band
+    context.fillStyle = mix('#7fa8b8', '#1c2842', ph.night);
+    context.beginPath();
+    context.moveTo(0, 190);
+    const peaks = [
+      [80, 96], [180, 128], [300, 58], [420, 118], [560, 78], [700, 132],
+      [840, 66], [980, 120], [1120, 84], [1240, 130],
+    ];
+    for (const [px, py] of peaks) context.lineTo(px, py);
+    for (const [px, py] of peaks.slice().reverse()) context.lineTo(px + 30, py);
+    context.lineTo(FIELD.width, 190);
+    context.closePath();
+    context.fill();
+    // snow caps
+    context.fillStyle = 'rgba(240,246,255,0.9)';
+    for (const [px, py] of peaks) {
+      if (py < 110) {
+        context.beginPath();
+        context.moveTo(px - 14, py + 22);
+        context.lineTo(px, py);
+        context.lineTo(px + 14, py + 22);
+        context.lineTo(px + 7, py + 15);
+        context.lineTo(px - 6, py + 24);
+        context.closePath();
+        context.fill();
+      }
+    }
+    // near hills (green, lower)
     context.fillStyle = mix('#5e8a5e', '#20304a', ph.night);
     context.beginPath();
-    context.moveTo(0, 240);
+    context.moveTo(0, 190);
     for (let x = 0; x <= FIELD.width; x += 60) {
-      context.lineTo(x, 190 + Math.sin(x / 140) * 26 + Math.sin(x / 47) * 8);
+      context.lineTo(x, 158 + Math.sin(x / 170 + 2) * 18 + Math.sin(x / 61) * 6);
     }
-    context.lineTo(FIELD.width, 240);
+    context.lineTo(FIELD.width, 190);
     context.closePath();
     context.fill();
     if (ph.starAlpha > 0.02) {
@@ -224,6 +251,24 @@ export function createRenderer(canvas) {
     const season = state.season;
     const grassBase = season === 3 ? '#cfd8de' : season === 2 ? '#b9a04e' : PALETTE.grass;
     const grassSide = season === 3 ? '#aeb9c2' : season === 2 ? '#97823e' : PALETTE.grassDark;
+
+    // The meadow: a big iso rhombus around the island so the surroundings are land,
+    // not void — trees, flowers and the well stand on grass.
+    const cxM = (tileCenter(0, 0).x + tileCenter(GRID.rows - 1, GRID.cols - 1).x) / 2;
+    const cyM = (tileCenter(0, 0).y + tileCenter(GRID.rows - 1, GRID.cols - 1).y) / 2 + 40;
+    const rxM = GRID.tileW * (GRID.cols + GRID.rows) / 2 * 0.62;
+    const ryM = GRID.tileH * (GRID.cols + GRID.rows) / 2 * 0.62;
+    const meadow = season === 3 ? '#9fb2bd' : season === 2 ? '#8f7c3e' : '#4f7a3a';
+    context.fillStyle = meadow;
+    context.beginPath();
+    context.ellipse(cxM, cyM, rxM, ryM, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = 'rgba(0,0,0,0.08)';
+    for (let i = 0; i < 5; i += 1) {
+      context.beginPath();
+      context.ellipse(cxM + Math.sin(i * 2.4) * rxM * 0.5, cyM + Math.cos(i * 1.7) * ryM * 0.5, 60, 20, 0, 0, Math.PI * 2);
+      context.fill();
+    }
 
     // The ground slab edges (the "3D" thickness of the valley floor).
     const left = tileCenter(GRID.rows - 1, 0);
@@ -490,7 +535,7 @@ export function createRenderer(canvas) {
 
   /** Stone well with a little roof. */
   function drawWell(now) {
-    const x = 250, y = 590;
+    const x = 940, y = 560;
     context.fillStyle = 'rgba(0,0,0,0.22)';
     context.beginPath();
     context.ellipse(x, y + 22, 26, 9, 0, 0, Math.PI * 2);
@@ -558,7 +603,7 @@ export function createRenderer(canvas) {
   }
 
   function drawPond(now, season) {
-    const x = 210, y = 330, rx = 66, ry = 22;
+    const x = 340, y = 232, rx = 46, ry = 16;
     const frozen = season === 3;
     context.fillStyle = frozen ? '#bcd6e8' : '#57a0d4';
     context.beginPath();

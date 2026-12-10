@@ -26,8 +26,8 @@ export const GRID = {
   rows: 9,
   tileW: 74,
   tileH: 38,
-  originX: 390,
-  originY: 120,
+  originX: 400,
+  originY: 190,
   riverCol: 5,
   fieldCols: 12,  // cols 12-14 are the east yard (barn, animals), not tillable
   bridgeRow: 4,
