@@ -22,13 +22,14 @@ export const SEASON_GROWTH = [1.0, 1.35, 0.8, 0.45];
  * and east field (cols 6-11) hold the tillable paddies.
  */
 export const GRID = {
-  cols: 12,
+  cols: 15,
   rows: 9,
   tileW: 74,
   tileH: 38,
   originX: 390,
   originY: 120,
   riverCol: 5,
+  fieldCols: 12,  // cols 12-14 are the east yard (barn, animals), not tillable
   bridgeRow: 4,
 };
 

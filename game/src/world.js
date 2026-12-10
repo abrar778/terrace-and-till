@@ -69,7 +69,9 @@ export function createWorld(random, saved) {
   for (let row = 0; row < GRID.rows; row += 1) {
     for (let col = 0; col < GRID.cols; col += 1) {
       const river = col === GRID.riverCol;
+      const yard = col >= GRID.fieldCols;
       const kind = river ? (row === GRID.bridgeRow ? 'bridge' : 'river')
+                         : yard ? 'yard'
                          : (row < START_TILLED_ROWS ? 'paddy' : 'grass');
       tiles.push({
         row, col, kind,
@@ -86,7 +88,7 @@ export function createWorld(random, saved) {
   const chickens = [];
   for (let i = 0; i < ANIMALS.chickens; i += 1) {
     chickens.push({
-      x: 1020 + random() * 110, y: 450 + random() * 60,
+      x: 780 + random() * 90, y: 420 + random() * 60,
       vx: 0, vy: 0, phase: random() * 6.28, peck: 0,
       targetX: 0, targetY: 0, wait: random() * 2,
     });
@@ -94,7 +96,7 @@ export function createWorld(random, saved) {
   const cows = [];
   for (let i = 0; i < ANIMALS.cows; i += 1) {
     cows.push({
-      x: 990 + random() * 80, y: 500 + random() * 45,
+      x: 760 + random() * 80, y: 480 + random() * 40,
       vx: 0, vy: 0, phase: random() * 6.28,
       targetX: 0, targetY: 0, wait: random() * 3,
     });
@@ -275,14 +277,15 @@ export function createWorld(random, saved) {
     for (const tile of tiles) advanceCrop(tile, daysDelta);
 
     // Animals wander around their home yards.
-    for (const c of chickens) wanderAnimal(c, ANIMALS.chickenSpeed, dt, 1030, 470, 70, 35);
-    for (const cow of cows) wanderAnimal(cow, ANIMALS.cowSpeed, dt, 1005, 505, 55, 30);
+    for (const c of chickens) wanderAnimal(c, ANIMALS.chickenSpeed, dt, 820, 450, 60, 35);
+    for (const cow of cows) wanderAnimal(cow, ANIMALS.cowSpeed, dt, 800, 495, 55, 30);
 
     // Actions queued by the loop (bitmask + payload in the actions object).
     if (actions) {
       const tile = playerTile();
       if (actions.acted & (1 << ACT_HOE) && tile) {
         if (tile.kind === 'river') setSaveMessage('The river is not for hoeing.');
+        else if (tile.kind === 'yard') setSaveMessage('The yard stays grass for the animals.');
         else if (tile.kind === 'bridge') setSaveMessage('The bridge stays a bridge.');
         else if (!tile.tilled && tile.row < state.rowsUnlocked) {
           tile.tilled = true;

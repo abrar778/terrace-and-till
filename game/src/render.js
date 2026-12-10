@@ -231,8 +231,7 @@ export function createRenderer(canvas) {
     const right = tileCenter(GRID.rows - 1, GRID.cols - 1);
     const rightEdge = tileCenter(0, GRID.cols - 1);
     const depth = 26;
-    const yardW = 5 * GRID.tileW;
-    context.fillStyle = mix('#5d3d24', '#2a1c10', 0.2);
+        context.fillStyle = mix('#5d3d24', '#2a1c10', 0.2);
     context.beginPath();
     context.moveTo(left.x - GRID.tileW / 2, left.y);
     context.lineTo(bottom.x - GRID.tileW / 2, bottom.y);
@@ -246,29 +245,6 @@ export function createRenderer(canvas) {
     context.lineTo(rightEdge.x + GRID.tileW / 2, rightEdge.y);
     context.lineTo(rightEdge.x + GRID.tileW / 2, rightEdge.y + depth);
     context.lineTo(bottom.x + GRID.tileW / 2, bottom.y + depth);
-    context.closePath();
-    context.fill();
-
-    // East yard: extra grass bands to the right of the field, ending under the barn.
-    const yardX = rightEdge.x + GRID.tileW / 2;
-    const yardY0 = rightEdge.y;
-    const yardY1 = bottom.y;
-    // top surface: a parallelogram sloping down-right
-    context.fillStyle = grassBase;
-    context.beginPath();
-    context.moveTo(yardX, yardY0);
-    context.lineTo(yardX + yardW, yardY0 + GRID.tileH * 2.5);
-    context.lineTo(yardX + yardW, yardY1 + GRID.tileH * 2.5);
-    context.lineTo(yardX, yardY1);
-    context.closePath();
-    context.fill();
-    // front edge of the yard
-    context.fillStyle = grassSide;
-    context.beginPath();
-    context.moveTo(yardX + yardW, yardY0 + GRID.tileH * 2.5);
-    context.lineTo(yardX + yardW, yardY1 + GRID.tileH * 2.5 + depth);
-    context.lineTo(yardX, yardY1 + depth);
-    context.lineTo(yardX, yardY1);
     context.closePath();
     context.fill();
 
@@ -338,7 +314,7 @@ export function createRenderer(canvas) {
     for (const tile of ordered) {
       const { x: cx, y: cy } = tileCenter(tile.row, tile.col);
       if (tile.crop && tile.tilled) drawCrop(tile, cx, cy, now, season);
-      if (tile.kind === 'grass' && !tile.tilled) {
+      if ((tile.kind === 'grass' || tile.kind === 'yard') && !tile.tilled) {
         const r1 = hash2(tile.row, tile.col);
         if (r1 < 0.4) {
           context.strokeStyle = grassSide;
@@ -448,7 +424,7 @@ export function createRenderer(canvas) {
 
   /** Red barn with hayloft and silo — the valley's landmark. */
   function drawBarn(now, season, night) {
-    const x = 1010, y = 440, w = 130, h = 84;
+    const x = 850, y = 420, w = 130, h = 84;
     context.fillStyle = 'rgba(0,0,0,0.25)';
     context.beginPath();
     context.ellipse(x + w / 2, y + h + 8, w * 0.62, 16, 0, 0, Math.PI * 2);
