@@ -260,13 +260,42 @@ export function createRenderer(canvas) {
     const ryM = GRID.tileH * (GRID.cols + GRID.rows) / 2 * 0.62;
     const meadow = season === 3 ? '#9fb2bd' : season === 2 ? '#8f7c3e' : '#4f7a3a';
     context.fillStyle = meadow;
+    // Iso diamond (same rhombus shape as the island, scaled ~1.8x) so the meadow
+    // shares the world's perspective instead of looking like a floating oval.
     context.beginPath();
-    context.ellipse(cxM, cyM, rxM, ryM, 0, 0, Math.PI * 2);
+    context.moveTo(cxM, cyM - ryM);
+    context.lineTo(cxM + rxM * 2, cyM);
+    context.lineTo(cxM, cyM + ryM);
+    context.lineTo(cxM - rxM * 2, cyM);
+    context.closePath();
     context.fill();
-    context.fillStyle = 'rgba(0,0,0,0.08)';
-    for (let i = 0; i < 5; i += 1) {
+    // Meadow thickness (matches the island's slab depth).
+    context.fillStyle = mix('#3c5c2a', '#152012', 0.35);
+    context.beginPath();
+    context.moveTo(cxM - rxM * 2, cyM);
+    context.lineTo(cxM, cyM + ryM);
+    context.lineTo(cxM, cyM + ryM + 26);
+    context.lineTo(cxM - rxM * 2, cyM + 26);
+    context.closePath();
+    context.fill();
+    context.beginPath();
+    context.moveTo(cxM + rxM * 2, cyM);
+    context.lineTo(cxM, cyM + ryM);
+    context.lineTo(cxM, cyM + ryM + 26);
+    context.lineTo(cxM + rxM * 2, cyM + 26);
+    context.closePath();
+    context.fill();
+    // Texture: darker iso-diamond patches aligned to the grid direction.
+    context.fillStyle = 'rgba(0,0,0,0.07)';
+    for (let i = 0; i < 7; i += 1) {
+      const px = cxM + (hash2(i, 11) - 0.5) * rxM * 3;
+      const py = cyM + (hash2(i, 17) - 0.5) * ryM * 1.6;
       context.beginPath();
-      context.ellipse(cxM + Math.sin(i * 2.4) * rxM * 0.5, cyM + Math.cos(i * 1.7) * ryM * 0.5, 60, 20, 0, 0, Math.PI * 2);
+      context.moveTo(px, py - 10);
+      context.lineTo(px + 20, py);
+      context.lineTo(px, py + 10);
+      context.lineTo(px - 20, py);
+      context.closePath();
       context.fill();
     }
 
