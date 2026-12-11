@@ -305,7 +305,7 @@ export function createRenderer(canvas) {
     const right = tileCenter(GRID.rows - 1, GRID.cols - 1);
     const rightEdge = tileCenter(0, GRID.cols - 1);
     const depth = 26;
-        context.fillStyle = mix('#5d3d24', '#2a1c10', 0.2);
+        context.fillStyle = mix('#7a5a34', '#4a3420', 0.2);
     context.beginPath();
     context.moveTo(left.x - GRID.tileW / 2, left.y);
     context.lineTo(bottom.x - GRID.tileW / 2, bottom.y);
@@ -313,7 +313,7 @@ export function createRenderer(canvas) {
     context.lineTo(left.x - GRID.tileW / 2, left.y + depth);
     context.closePath();
     context.fill();
-    context.fillStyle = mix('#4a301c', '#221509', 0.2);
+    context.fillStyle = mix('#6a4c2c', '#3d2a18', 0.2);
     context.beginPath();
     context.moveTo(bottom.x + GRID.tileW / 2, bottom.y);
     context.lineTo(rightEdge.x + GRID.tileW / 2, rightEdge.y);
@@ -342,6 +342,20 @@ export function createRenderer(canvas) {
         context.moveTo(cx + streak - 12, cy + 2);
         context.lineTo(cx + streak + 8, cy + 2);
         context.stroke();
+        // Grassy banks: soft green wedges on both river edges.
+        context.fillStyle = grassBase;
+        context.beginPath();
+        context.moveTo(cx - w / 2, cy);
+        context.lineTo(cx - w / 2 + 10, cy - h / 2 + 5);
+        context.lineTo(cx - w / 2 + 10, cy + h / 2 - 5);
+        context.closePath();
+        context.fill();
+        context.beginPath();
+        context.moveTo(cx + w / 2, cy);
+        context.lineTo(cx + w / 2 - 10, cy - h / 2 + 5);
+        context.lineTo(cx + w / 2 - 10, cy + h / 2 - 5);
+        context.closePath();
+        context.fill();
         continue;
       }
       let topColor = grassBase;
@@ -353,18 +367,38 @@ export function createRenderer(canvas) {
       context.fillStyle = topColor;
       diamond(cx, cy, w, h);
       context.fill();
+      // Extruded 3D sides only on untiled ground (tilled soil lies flat).
+      const td = tile.tilled ? 0 : 8;
+      context.fillStyle = 'rgba(0,0,0,0.22)';
+      context.beginPath();
+      context.moveTo(cx - w / 2, cy);
+      context.lineTo(cx, cy + h / 2);
+      context.lineTo(cx, cy + h / 2 + td);
+      context.lineTo(cx - w / 2, cy + td);
+      context.closePath();
+      context.fill();
+      context.fillStyle = 'rgba(0,0,0,0.34)';
+      context.beginPath();
+      context.moveTo(cx + w / 2, cy);
+      context.lineTo(cx, cy + h / 2);
+      context.lineTo(cx, cy + h / 2 + td);
+      context.lineTo(cx + w / 2, cy + td);
+      context.closePath();
+      context.fill();
       if ((tile.row + tile.col) % 2 === 0 && tile.kind !== 'bridge') {
         context.fillStyle = 'rgba(0,0,0,0.05)';
         diamond(cx, cy, w, h);
         context.fill();
       }
       if (tile.tilled && tile.kind !== 'bridge') {
+        // Furrows run along the tile's row direction (diagonal on screen).
         context.strokeStyle = 'rgba(0,0,0,0.16)';
         context.lineWidth = 1.5;
         for (let k = -1; k <= 1; k += 1) {
           context.beginPath();
-          context.moveTo(cx - w / 4, cy + k * 7);
-          context.lineTo(cx + w / 4 - 4, cy + k * 7 - 3);
+          context.moveTo(cx - w / 2 + 8, cy + k * 8);
+          context.lineTo(cx, cy + h / 2 - 5 + k * 8);
+          context.lineTo(cx + w / 2 - 8, cy + k * 8);
           context.stroke();
         }
       }
@@ -498,71 +532,62 @@ export function createRenderer(canvas) {
 
   /** Red barn with hayloft and silo — the valley's landmark. */
   function drawBarn(now, season, night) {
-    const x = 850, y = 420, w = 130, h = 84;
-    context.fillStyle = 'rgba(0,0,0,0.25)';
+    const x = 930, y = 470, w = 170, h = 100;
+    context.fillStyle = 'rgba(0,0,0,0.18)';
     context.beginPath();
-    context.ellipse(x + w / 2, y + h + 8, w * 0.62, 16, 0, 0, Math.PI * 2);
+    context.ellipse(x, y + 8, w * 0.62, 16, 0, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = mix('#c04a3a', '#5a2620', night * 0.5);
-    context.fillRect(x, y, w, h);
-    context.fillStyle = mix('#9e3a2c', '#4a1e18', night * 0.5);
-    context.fillRect(x + w - 26, y, 26, h);
-    context.fillStyle = mix('#7c5228', '#3a2410', night * 0.4);
-    context.fillRect(x + 44, y + 40, 62, h - 40);
-    context.strokeStyle = '#3a2410';
-    context.lineWidth = 2;
-    for (let k = 0; k < 3; k += 1) {
-      context.beginPath();
-      context.moveTo(x + 52 + k * 16, y + 42);
-      context.lineTo(x + 52 + k * 16, y + h - 2);
-      context.stroke();
-    }
-    context.fillStyle = mix('#2b1c10', '#0e0906', night * 0.5);
-    context.fillRect(x + 58, y + 8, 34, 24);
-    const ridge = { x: x + w / 2, y: y - 34 };
-    context.fillStyle = mix('#a8463a', '#54201c', night * 0.5);
+    // stone base
+    context.fillStyle = '#8d8577';
+    context.fillRect(x - w / 2, y - 34, w, 34);
+    // walls
+    context.fillStyle = night ? '#7c4a3a' : '#a8563f';
+    context.fillRect(x - w / 2, y - h * 0.52, w, h * 0.52);
+    // plank shading
+    context.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let k = 1; k < 5; k += 1) context.fillRect(x - w / 2, y - h * 0.52 + k * 10, w, 2);
+    // gable roof: two slopes
+    const roofH = 54;
+    context.fillStyle = night ? '#8f4632' : '#c04b32';
     context.beginPath();
-    context.moveTo(x - 10, y);
-    context.lineTo(ridge.x, ridge.y);
-    context.lineTo(ridge.x, ridge.y + 8);
-    context.lineTo(x - 10, y + 6);
+    context.moveTo(x - w / 2 - 12, y - h * 0.52);
+    context.lineTo(x, y - h * 0.52 - roofH);
+    context.lineTo(x + 4, y - h * 0.52);
     context.closePath();
     context.fill();
-    context.fillStyle = mix('#8a3a30', '#401814', night * 0.5);
+    context.fillStyle = night ? '#743826' : '#9e3d28';
     context.beginPath();
-    context.moveTo(ridge.x, ridge.y);
-    context.lineTo(x + w + 10, y);
-    context.lineTo(x + w + 10, y + 6);
-    context.lineTo(ridge.x, ridge.y + 8);
+    context.moveTo(x + w / 2 + 12, y - h * 0.52);
+    context.lineTo(x, y - h * 0.52 - roofH);
+    context.lineTo(x + 4, y - h * 0.52);
     context.closePath();
     context.fill();
-    context.fillStyle = mix('#d8d3c8', '#6a675f', night * 0.5);
-    context.fillRect(x + w - 4, y - 44, 34, h + 44);
-    context.fillStyle = mix('#b8b3a8', '#565349', night * 0.5);
+    // chimney + smoke handled elsewhere; big door + hay window
+    context.fillStyle = '#5a3a22';
+    context.fillRect(x - 18, y - 46, 36, 46);
+    context.fillStyle = '#3d2814';
+    context.fillRect(x - 14, y - 42, 28, 42);
+    context.fillStyle = '#e8c95c';
+    context.fillRect(x + 30, y - 40, 22, 18);
+    // silo beside
+    const sx = x + w / 2 + 34;
+    context.fillStyle = night ? '#9a948a' : '#d9d2c4';
     context.beginPath();
-    context.moveTo(x + w - 8, y - 44);
-    context.lineTo(x + w + 13, y - 62);
-    context.lineTo(x + w + 34, y - 44);
+    context.moveTo(sx - 20, y + 4);
+    context.lineTo(sx - 20, y - 52);
+    context.lineTo(sx + 20, y - 52);
+    context.lineTo(sx + 20, y + 4);
     context.closePath();
     context.fill();
-    context.strokeStyle = '#5a4632';
-    context.lineWidth = 2;
+    context.fillStyle = night ? '#6e5a48' : '#b5793c';
     context.beginPath();
-    context.moveTo(ridge.x, ridge.y);
-    context.lineTo(ridge.x, ridge.y - 16);
-    context.stroke();
-    const vaneAng = Math.sin(now / 2600) * 1.2;
-    context.beginPath();
-    context.moveTo(ridge.x - 8 + Math.cos(vaneAng) * 6, ridge.y - 12 + Math.sin(vaneAng) * 3);
-    context.lineTo(ridge.x + 8 + Math.cos(vaneAng) * 6, ridge.y - 12 + Math.sin(vaneAng) * 3);
-    context.stroke();
-    if (season === 3) {
-      context.fillStyle = 'rgba(255,255,255,0.85)';
-      context.fillRect(x - 10, y - 4, w + 20, 4);
-    }
+    context.moveTo(sx - 24, y - 52);
+    context.lineTo(sx, y - 78);
+    context.lineTo(sx + 24, y - 52);
+    context.closePath();
+    context.fill();
   }
 
-  /** Stone well with a little roof. */
   function drawWell(now) {
     const x = 940, y = 560;
     context.fillStyle = 'rgba(0,0,0,0.22)';
@@ -605,29 +630,39 @@ export function createRenderer(canvas) {
   }
 
   function drawTree(x, y, size, swayPhase, season, now) {
-    const sway = Math.sin(now / 1400 + swayPhase) * 4;
-    context.fillStyle = 'rgba(0,0,0,0.2)';
+    const sway = Math.sin(now / 1400 + swayPhase) * 3 * size;
+    context.fillStyle = 'rgba(0,0,0,0.15)';
     context.beginPath();
-    context.ellipse(x, y + 2, 20 * size, 7 * size, 0, 0, Math.PI * 2);
+    context.ellipse(x, y + 4, 22 * size, 7 * size, 0, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = '#6d4a2c';
-    context.fillRect(x - 5 * size, y - 34 * size, 10 * size, 38 * size);
-    const canopy = season === 2 ? '#d88f3c' : season === 3 ? '#b9c6cf' : season === 0 ? '#63a84e' : '#4e9440';
-    const canopy2 = season === 2 ? '#c67a2e' : season === 3 ? '#a7b6c2' : season === 0 ? '#7cbf5f' : '#5ea84e';
-    context.fillStyle = canopy;
+    // trunk
+    context.fillStyle = '#6e4a2c';
+    context.fillRect(x - 5 * size, y - 26 * size, 10 * size, 26 * size);
+    const leaf = season === 2 ? '#c27f2f' : season === 3 ? '#cfd8de' : '#3f8f3f';
+    const dark = season === 2 ? '#9a6423' : season === 3 ? '#aeb9c2' : '#2e7030';
+    // two stacked low-poly cones
+    context.fillStyle = dark;
     context.beginPath();
-    context.arc(x + sway, y - 48 * size, 22 * size, 0, Math.PI * 2);
+    context.moveTo(x - 26 * size + sway, y - 20 * size);
+    context.lineTo(x + sway, y - 62 * size);
+    context.lineTo(x + 26 * size + sway, y - 20 * size);
+    context.closePath();
     context.fill();
-    context.fillStyle = canopy2;
+    context.fillStyle = leaf;
     context.beginPath();
-    context.arc(x - 14 * size + sway * 0.8, y - 36 * size, 15 * size, 0, Math.PI * 2);
-    context.arc(x + 14 * size + sway * 0.8, y - 36 * size, 15 * size, 0, Math.PI * 2);
+    context.moveTo(x - 20 * size + sway, y - 44 * size);
+    context.lineTo(x + sway, y - 78 * size);
+    context.lineTo(x + 20 * size + sway, y - 44 * size);
+    context.closePath();
     context.fill();
-    if (season === 3) {
-      context.fillStyle = 'rgba(255,255,255,0.75)';
-      context.beginPath();
-      context.arc(x + sway, y - 54 * size, 10 * size, 0, Math.PI * 2);
-      context.fill();
+    if (season === 0) {
+      // pink blossom dots on spring trees
+      context.fillStyle = '#e9a7c1';
+      for (let k = 0; k < 4; k += 1) {
+        context.beginPath();
+        context.arc(x + (hash2(k, 3) - 0.5) * 30 * size + sway, y - (48 + hash2(k, 7) * 20) * size, 3.4 * size, 0, Math.PI * 2);
+        context.fill();
+      }
     }
   }
 
